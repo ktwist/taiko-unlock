@@ -145,6 +145,15 @@ and overwrites `vendor_boot_b` (loses root).
 - No device-specific secrets: serials, account IDs, RPMB keys, private key/signature
   files are excluded. Build/sign your own for your unit.
 
+## Support
+
+If this project helped you (or you just like the research), you can support it:
+
+[![Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/X7E12D77A9)
+
+Ko-fi: <https://ko-fi.com/X7E12D77A9> — tips handled by Ko-fi / PayPal. Donations are
+optional; everything in this repository stays free and MIT-licensed.
+
 ## Credits & license
 
 Our scripts and docs: **MIT** (see [LICENSE](LICENSE)). Third-party tools (mtkclient,
