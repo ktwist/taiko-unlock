@@ -1,0 +1,153 @@
+# Redmi Pad 2 (taiko) — bootloader unlock, root & debloat notes
+
+Research and tooling for a **Redmi Pad 2** (`25040RP0AE`, codename `taiko`,
+MediaTek MT6789 / MT8781V, HyperOS 3 / Android 16, build `OS3.0.304.0.WOVEUXM`):
+
+- **Bootloader unlocked without the official Mi Unlock signature**, using a hybrid
+  `lk` container (patched LK + old-genuine `bl2_ext`), a `seccfg` state-3 block and
+  an RPMB unlock record signed with our own RSA key.
+- **Root** with Magisk (patched `vendor_boot`, not `boot`).
+- **Debloat / minimal-Google** script and app lists for the EEA firmware.
+
+Everything here is text: scripts, reports and instructions. **No Xiaomi / MediaTek
+binaries, firmware images, APKs or decompiled listings are shipped** — you obtain
+those from your own device/ROM and build the artifacts locally. See
+[docs/legal.md](docs/legal.md).
+
+## Device / results at a glance
+
+| | |
+|---|---|
+| Model | Redmi Pad 2 (`25040RP0AE`, `taiko_eea`) |
+| SoC | MediaTek MT6789 / MT8781V, 8 cores (2× A76 2.2 GHz + 6× A55 2.0 GHz) |
+| Firmware | HyperOS 3 `OS3.0.304.0.WOVEUXM` / `BP2A.250605.031.A3` (Android 16, SPL 2026-10-01) |
+| Storage | 8 GB RAM / 256 GB, A/B slots (booting slot `_b`) |
+| Verified after unlock | `fastboot getvar unlocked` = `yes`, `oem lks` = 0, `ro.boot.flash.locked=0`, `verifiedbootstate=orange` |
+| Root | Magisk v31.1 on patched `vendor_boot_b` (RAM disk lives in `vendor_boot`) |
+
+## How the unlock works (one page)
+
+1. **What the preloader checks.** The stock Oct-2026 preloader verifies only the
+   `bl2_ext` sub-image of the selected `lk` slot's certificate chain
+   (`[SEC] cert verify, part = lk_b, img = bl2_ext...ok`) and jumps to it. The
+   `bl2_ext` (LK-as-BL2-EXT, EL3) is what finds, verifies and loads the `lk`
+   sub-image inside the same partition.
+2. **New parser vs old parser.** The Oct-2026 `bl2_ext` rebases its field parser to
+   the signed TBS after RSA verification, so it **ignores** the `lkpatcher` override
+   cert2 block prepended by `lk-unlock` → a patched `lk` is rejected (boot loop).
+   The April-2026 (`OS3.0.5.0`) `bl2_ext` never rebases: it rescans the raw cert2
+   payload and finds the override `.2.4`/`.2.1` hashes first (`earth-sbc-bypass`-style
+   parsing bug).
+3. **Hybrid `lk_b`.** Build one 4 MiB container: patched Oct-2026 `lk` (Xiaomi's RSA
+   modulus replaced by our key + override cert2) + genuine April-2026 `bl2_ext`
+   group + the remaining Oct-2026 sub-images. The stock preloader accepts the genuine
+   old `bl2_ext`; the old `bl2_ext` accepts our patched `lk`; patched LK runs with our
+   key. Script: [`scripts/unlock/scripts/build_hybrid_lk.py`](scripts/unlock/scripts/build_hybrid_lk.py).
+4. **Lock decision.** LK computes `resolved = (seccfg_state == rpmb_state) ? state : 4`
+   and is unlocked only when `resolved == 3`. `seccfg` carries `lock_state` at +0xc
+   with a SEJ/HACC digest at +0x1c. The rest of the state is a UFS **RPMB** record at
+   base block `0xffe0`: magic `Jz8PNRUF` (0xffe0), LE32 `sig_len=256` (0xffe1) and a
+   256-byte RSA signature (0xffe2) over the PKCS#1 v1.5 **type-1** padded base64
+   token from `fastboot oem get_token`; `cold_verify` only checks TLV **tag 2**
+   (CPUID + UFS hash), which is per unit.
+5. **Writing it.** `lk_b` and `seccfg` are written through the pre-auth DA exploit
+   harness (`scripts/unlock`, needs a MediaTek DA from your own firmware). The RPMB
+   signature is installed either via temp root (`LSPrivilege` + our `rpmb_bsg` helper)
+   or via the patched LK itself (RUNBOOK §A: stage signature + `fastboot oem unlock`,
+   LK then writes `seccfg=3` and the RPMB record and wipes data).
+6. **Root.** Patch `vendor_boot.img` (not `boot.img`; `boot` is kernel-only) with the
+   Magisk app and flash to `vendor_boot_b` (fastboot CLI hangs on this tablet; use
+   `fastboot_raw.py`).
+
+Full technical write-up: [docs/unlock-report.md](docs/unlock-report.md) ·
+step-by-step: [docs/runbook.md](docs/runbook.md) · static-analysis notes:
+[docs/static-analysis.md](docs/static-analysis.md).
+
+## Repository layout
+
+```
+README.md
+docs/
+  unlock-report.md       technical report: how the chain works and what was verified
+  runbook.md             step-by-step procedures (Path A via patched LK, Path B temp root,
+                         rebuild binaries, rollback, troubleshooting)
+  static-analysis.md     notes from preloader / lk / bl2_ext static analysis
+  debloat.md             clean-install + debloat / minimal-Google guide and result log
+  app-inventory-eea-3.0.304.txt   package list of the EEA 3.0.304 firmware (reference)
+  tools.md               all tools used, their role, source and license
+  legal.md               copyright / legal notice and disclaimer
+scripts/
+  unlock/
+    scripts/             build_hybrid_lk.py, sign_token.py, fastboot_raw.py,
+                         da_write.sh, device_install_rpmb_helper.sh
+    brom_da_test/        DA exploit harness scripts + builders + round payload lists
+    rpmb_bsg.c, opentest.c   on-device RPMB/BSG helpers (build with zig cc aarch64)
+    README.md            worktree layout and which files you must supply
+  debloat/               debloat.sh, remove_safe.txt, remove_optional.txt, keep.txt
+  util/payload_range_fetch.py    fetch one image from a Xiaomi recovery ROM by HTTP Range
+patches/
+  mtkclient-local-changes.patch  local mtkclient changes used during the work
+LICENSE
+```
+
+## Prerequisites
+
+- An unlocked-so-far **Redmi Pad 2** on the same firmware (`OS3.0.304.0.WOVEUXM`) —
+  the method is firmware-specific (parsers, partition offsets, token format).
+- The **official EEA 3.0.304.0 fastboot ROM** (`taiko_eea_global_images_…tgz`) and the
+  **April 2026 ROM** (`OS3.0.5.0`) for your own device — for the required inputs
+  (`lk.img`, `da`, `auth_sv5.auth`, `misc` etc.). Not included here.
+- `adb`, Python 3 (+ `pyusb` for `fastboot_raw.py`, `capstone` for the DA builders),
+  `openssl`.
+- Tools listed in [docs/tools.md](docs/tools.md): `mtkclient`, lk-unlock v2.0 /
+  lkpatcher, Magisk v31.1, LSPrivilege (temp root), Ghidra (optional, for analysis).
+
+## Reproduction outline
+
+> **Back up first**: `boot_a/b`, `vendor_boot_a/b`, `vbmeta*`, `dtbo_a/b`, `lk_a/lk_b`,
+> `seccfg`, `misc` and keep them somewhere safe. A bad `lk`/`seccfg`/`misc` write can
+> leave the tablet preloader-only (no fastboot). See RUNBOOK and
+> [docs/legal.md](docs/legal.md).
+
+1. Read [docs/runbook.md](docs/runbook.md) completely. Pick **Path A** (clean: patch
+   `lk`, let the patched LK do `seccfg` + RPMB on `fastboot oem unlock`) or **Path B**
+   (replay: write `seccfg` lock=3 and the RPMB signature directly via temp root + DA).
+2. Build a fresh RSA-2048 key pair (`openssl genrsa -out private.pem 2048` —
+   **keep it**; the unlock depends on it). Patch the firmware's `lk.img` with
+   lk-unlock v2.0 / lkpatcher replacing Xiaomi's modulus with your public key →
+   `lk_patched_4m.bin`.
+3. Build the hybrid container with
+   `python3 scripts/unlock/scripts/build_hybrid_lk.py --patched lk_patched_4m.bin
+   --old stock_lk_a_3050_4m.bin --out lk_b_hybrid_4m.bin` (the script verifies every
+   `.2.1`/`.2.4` hash before writing).
+4. Write `lk_b` (and optionally `lk_a`) through the DA harness
+   (`scripts/unlock/scripts/da_write.sh lk_b lk_b_hybrid_4m.bin` — see
+   [scripts/unlock/README.md](scripts/unlock/README.md) for the worktree/DA setup).
+5. Follow RUNBOOK Path A/B for the unlock itself (token signature, `seccfg`/RPMB,
+   `fastboot getvar unlocked`). After a wipe the setup wizard asks for the Mi account
+   previously bound to the device — normal activation lock.
+6. Root: Magisk app → patch `vendor_boot.img` → flash to `vendor_boot_b` via
+   `fastboot_raw.py`.
+7. Debloat: [docs/debloat.md](docs/debloat.md) + `scripts/debloat/debloat.sh`.
+
+**Never flash the stock `lk.img` again** once unlocked — stock LK embedded with the
+Xiaomi modulus fails `cold_verify` on our RPMB record → relock. An OTA does the same
+and overwrites `vendor_boot_b` (loses root).
+
+## What is *not* in this repository
+
+- No stock firmware images, `lk`/`preloader`/`boot`/`super` binaries, `DA_BR.bin`
+  (MediaTek download agent) or `auth_sv5.auth` — users obtain them from their own
+  device / official ROM. The scripts read them from a local worktree (see
+  [scripts/unlock/README.md](scripts/unlock/README.md)).
+- No APKs (Magisk, LSPrivilege — both GPL-3.0, links in docs/tools.md).
+- No decompiled listings of vendor code; only our own summarized observations.
+- No device-specific secrets: serials, account IDs, RPMB keys, private key/signature
+  files are excluded. Build/sign your own for your unit.
+
+## Credits & license
+
+Our scripts and docs: **MIT** (see [LICENSE](LICENSE)). Third-party tools (mtkclient,
+lk-unlock/lkpatcher, Magisk, LSPrivilege, Ghidra, …) remain under their own licenses
+and are **not** vendored here; `patches/mtkclient-local-changes.patch` is meant to be
+applied to your own mtkclient checkout (GPL-3.0). Read [docs/legal.md](docs/legal.md).

@@ -1,0 +1,40 @@
+# remove_optional.txt — user-choice packages (not removed by default).
+# Apply with: ./debloat.sh remove optional   (or edit this file first)
+
+# Xiaomi bundled utilities / preloads
+com.miui.notes
+com.miui.calculator
+com.miui.weather2
+com.miui.screenrecorder
+com.xiaomi.calendar
+com.miui.creation
+com.miui.aod
+com.miui.accessibility
+com.mi.android.globalFileexplorer
+com.miui.cleaner
+com.miui.phrase
+com.miui.qr
+com.xiaomi.cameramind
+com.miui.misightservice
+com.xiaomi.mtb
+com.xiaomi.ugd
+com.xiaomi.misettings
+com.miui.vsimcore
+com.huaqin.factory
+com.huaqin.sarcontroller
+rr.remote
+com.android.soundrecorder
+com.android.deskclock
+
+# Xiaomi interconnect / Mi Share / cross-device
+com.miui.mishare.connectivity
+com.milink.service
+com.xiaomi.mi_connect_service
+com.xiaomi.continuity.sdkapp
+com.xiaomi.miralink
+com.microsoftsdk.crossdeviceservicebroker
+
+# Mi account / push (keep if you sign in to a Xiaomi account; Find Device uses it)
+com.xiaomi.xmsf
+com.xiaomi.xmsfkeeper
+com.xiaomi.account

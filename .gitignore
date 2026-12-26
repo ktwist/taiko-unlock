@@ -1,0 +1,17 @@
+# local artifacts / build outputs
+__pycache__/
+*.pyc
+*.pyo
+*.log
+*.bin
+!scripts/unlock/brom_da_test/**/*.bin
+assets/
+work/
+out/
+*.pem
+!public.pem
+.DS_Store
+# IDE
+.idea/
+.vscode/
+*.swp
