@@ -14,7 +14,7 @@ binaries, firmware images, APKs or decompiled listings are shipped** — you obt
 those from your own device/ROM and build the artifacts locally. See
 [docs/legal.md](docs/legal.md).
 
-**Discussion / support thread:** [XDA — Redmi Pad 2 (taiko) unlock guide](https://xdaforums.com/t/guide-redmi-pad-2-taiko-free-bootloader-unlock-without-xiaomis-signature-no-mi-account-no-168h-wait.4815106/)
+**Discussion / support thread:** [XDA — Redmi Pad 2 (taiko) unlock guide](https://xdaforums.com/t/guide-redmi-pad-2-taiko-free-bootloader-unlock-without-xiaomis-signature-no-mi-account-no-168h-wait.4815106/) · Reddit: [r/redmipad post](https://www.reddit.com/r/redmipad/comments/1yudv59/guide_free_bootloader_unlock_for_redmi_pad_2/) · [r/XiaomiGlobal post](https://www.reddit.com/r/XiaomiGlobal/comments/1yudxk8/guide_free_bootloader_unlock_for_redmi_pad_2/)
 
 ## Device / results at a glance
 
